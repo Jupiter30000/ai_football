@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classic Football Game & Quest</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #111;
+            color: white;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        #game-container {
+            position: relative;
+            width: 1000px;
+            height: 600px;
+            max-width: 100vw;
+            max-height: 100vh;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+        /* Стили для UI наложений */
+        .overlay-ui {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal {
+            pointer-events: auto;
+            background: rgba(20, 20, 40, 0.95);
+            border: 3px solid #6464ff;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+        input[type="text"] {
+            background: rgba(0,0,0,0.5);
+            border: 2px solid;
+            color: white;
+            padding: 5px 10px;
+            font-family: monospace;
+            width: 100%;
+            outline: none;
+        }
+        button {
+            cursor: pointer;
+            transition: transform 0.1s, filter 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        button:hover { filter: brightness(1.2); }
+        
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="1000" height="600"></canvas>
+
+    <!-- Слой модальных окон (Ввод паролей) -->
+    <div id="password-modal-layer" class="overlay-ui hidden">
+        <div id="admin-password-modal" class="modal hidden" style="border-color: #39FF14; width: 400px;">
+            <h2 class="text-xl text-[#39FF14] mb-4 text-center">ENTER ADMIN PASSWORD:</h2>
+            <input type="text" id="admin-pass-input" style="border-color: #39FF14;" autocomplete="off">
+        </div>
+        
+        <div id="super-password-modal" class="modal hidden" style="border-color: #800080; width: 500px;">
+            <h2 class="text-xl text-[#800080] mb-4 text-center">ENTER SUPER PASSWORD:</h2>
+            <input type="text" id="super-pass-input" style="border-color: #800080;" autocomplete="off">
+        </div>
+        
+        <div id="destruct-password-modal" class="modal hidden" style="border-color: #ff0000; width: 400px;">
+            <h2 class="text-xl text-red-600 mb-4 text-center">DESTROY WORLD (Y/N)?</h2>
+            <input type="text" id="destruct-pass-input" style="border-color: #ff0000;" autocomplete="off">
+        </div>
+    </div>
+
+    <!-- Слой Админ Панели -->
+    <div id="admin-panel-layer" class="overlay-ui hidden">
+        <div class="modal flex flex-col pointer-events-auto" style="width: 960px; height: 560px;">
+            <div class="flex justify-between items-center mb-4">
+                <h1 class="text-3xl font-bold text-white text-center w-full">MOD MENU v4.0</h1>
+                <button id="close-admin" class="bg-red-600 text-white px-3 py-1 rounded">X</button>
+            </div>
+            <div id="cheats-grid" class="grid grid-cols-6 gap-2 overflow-y-auto flex-grow mb-4">
+                <!-- Кнопки читов генерируются в JS -->
+            </div>
+            <div class="border-t border-gray-600 pt-4">
+                <p class="text-yellow-400 mb-2">ВЫДАТЬ ПРЕДМЕТЫ (Внимание: Ловушка для читеров активна!):</p>
+                <div id="items-grid" class="flex gap-2">
+                    <!-- Кнопки предметов -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Слой Терминала Ботов -->
+    <div id="bot-cmd-layer" class="overlay-ui hidden">
+        <div class="modal pointer-events-auto flex flex-col" style="width: 900px; height: 500px; border-color: #39FF14; background: #0a1e0a;">
+            <div class="flex justify-between items-center mb-2">
+                <h1 id="bot-cmd-title" class="text-xl font-bold text-[#39FF14]">ТАКТИЧЕСКИЙ ТЕРМИНАЛ</h1>
+                <button id="close-bot-cmd" class="bg-red-600 text-white px-3 py-1 rounded">X</button>
+            </div>
+            <div class="flex gap-4 flex-grow">
+                <div class="w-1/2 flex flex-col gap-4">
+                    <canvas id="radarCanvas" width="400" height="240" class="border-2 border-[#39FF14] bg-[#003200] rounded"></canvas>
+                    <div id="cmd-buttons" class="grid grid-cols-3 gap-2">
+                        <!-- Кнопки команд -->
+                    </div>
+                </div>
+                <div class="w-1/2 flex flex-col gap-4">
+                    <div class="border-2 border-[#39FF14] bg-black rounded p-2 h-[240px] overflow-y-auto" id="cmd-queue-list">
+                        <!-- Очередь -->
+                    </div>
+                    <div class="flex flex-col gap-2 text-sm">
+                        <label><input type="checkbox" id="sync-chk"> СИНХРОННО</label>
+                        <label><input type="checkbox" id="ignore-freeze-chk"> ИГНОР ЗАМОРОЗКИ</label>
+                        <label><input type="checkbox" id="god-chk"> УБРАТЬ ЛИМИТЫ (БОГ)</label>
+                    </div>
+                    <div class="flex gap-2 mt-auto">
+                        <button id="btn-possess" class="flex-grow bg-purple-700 border-2 border-white text-white py-2 rounded text-lg font-bold">ИГРАТЬ ЗА НЕГО</button>
+                        <button id="btn-launch-bot" class="w-1/4 bg-red-600 text-white py-2 rounded text-lg font-bold">GO!</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const WIDTH = 1000;
+const HEIGHT = 600;
+
+// Цвета
+const GREEN = '#228B22', WHITE = '#FFFFFF', BLACK = '#000000';
+const RED = '#C82828', BLUE = '#2828C8', YELLOW = '#FFD700';
+const GRAY = '#969696', DARK_GRAY = '#282828', NEON_GREEN = '#39FF14';
+const PURPLE = '#800080', ORANGE = '#FF8C00';
+
+// Состояние игры
+let score = [0, 0];
+let match_time = 0;
+let match_time_max = 0;
+let in_menu = true;
+let world_destruction = false;
+let bombs = [];
+let particles = [];
+let balls = [];
+let players = [];
+
+// Квесты и предметы
+let key_visible = false, key_collected = false, door_unlocked = false;
+let inventory = [];
+let show_inventory = false;
+let in_secret_room = false;
+let chest_opened = false;
+let secret_msg = "", secret_msg_timer = 0;
+let cleaning_anim_timer = 0;
+let ending_timer = 0;
+
+// 100 Комнат
+let gate_opening = false, gate_open_timer = 0, white_screen_timer = 0;
+let rooms_unlocked = false, in_rooms = false, current_room = 0;
+let room_door_opening = false, room_door_timer = 0;
+let main_door_opening = false, main_door_timer = 0;
+let currentRoomFurniture = []; // Сохраняем сгенерированную мебель для комнаты
+
+// Читы и ловушки
+let cheat_flag_active = false;
+let cheat_quit_timer = 0, cheat_quit_message = "", cheat_quit_submessage = "";
+let admin_unlocked = false;
+let admin_password_entered = false; // Запоминаем ввод до конца матча
+
+// Ворота
+let goal_h_base = 200, moving_goal_offset = 0, moving_goal_dir = 1;
+
+const keysPressed = {};
+let mouseX = 0, mouseY = 0;
+
+const cheats = {
+    "FREEZE ALL": false, "SUPER SPEED": false, "BIG GOALS": false, "SMALL GOALS": false,
+    "MOVING GOALS": false, "MULTI BALL": false, "BOUNCY BALL": false, "INVISIBLE BALL": false,
+    "SUPER KICK": false, "SLOW BOTS": false, "AUTO SCORE": false, "ZERO GRAVITY": false,
+    "GRAVITY DOWN": false, "GIANT BALL": false, "TINY BOTS": false, "ZOMBIE BOTS": false,
+    "DISCO MODE": false, "NEON GRID": false, "EARTHQUAKE": false, "TELEPORT WALLS": false,
+    "PINBALL MODE": false, "EXPLOSIVE BALL": false, "FAT BOTS": false, "DRUNK BOTS": false,
+    "BLOODY MOON": false, "NO FRICTION": false, "MAGNETIC BALL": false, "GIANT BOTS": false,
+    "TINY BALL": false, "SLIPPERY PITCH": false, "DARK MODE": false, "SPAWN BOMBS": false,
+    "BOT COMMANDER": false, "BOUNCY WALLS": false, "NO BOUNDS": false, "INVERTED CONTROLS": false,
+    "WIND FROM LEFT": false, "WIND FROM RIGHT": false, "INVISIBLE BOTS": false, "FREEZE BOTS": false,
+    "RAINBOW BALL": false, "SQUARE BALL": false, "LASER WALLS": false, "BOMB RAIN": false, 
+    "COLORFUL BOTS": false, "GHOST BALL": false, "CRAZY BALL": false
+};
+
+class Particle {
+    constructor(x, y, color) {
+        this.x = x; this.y = y;
+        this.vx = (Math.random() - 0.5) * 10;
+        this.vy = (Math.random() - 0.5) * 10;
+        this.life = 255;
+        this.color = color;
+    }
+    update() {
+        this.x += this.vx; this.y += this.vy;
+        this.life -= 10;
+    }
+    draw(ctx) {
+        if (this.life > 0) {
+            ctx.globalAlpha = this.life / 255;
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+    }
+}
+
+class Bomb {
+    constructor(x, y) {
+        this.x = x; this.y = y;
+        this.timer = 120;
+    }
+    update() {
+        this.timer--;
+        if (this.timer <= 0) {
+            balls.forEach(b => {
+                let dist = Math.hypot(b.x - this.x, b.y - this.y);
+                if (dist < 150) {
+                    let ang = Math.atan2(b.y - this.y, b.x - this.x);
+                    let force = (150 - dist) * 0.2;
+                    b.vx += Math.cos(ang) * force; b.vy += Math.sin(ang) * force;
+                }
+            });
+            players.forEach(p => {
+                let dist = Math.hypot(p.x - this.x, p.y - this.y);
+                if (dist < 150) {
+                    let ang = Math.atan2(p.y - this.y, p.x - this.x);
+                    let force = (150 - dist) * 0.2;
+                    p.vx += Math.cos(ang) * force; p.vy += Math.sin(ang) * force;
+                }
+            });
+            for (let i = 0; i < 30; i++) particles.push(new Particle(this.x, this.y, ORANGE));
+            for (let i = 0; i < 50; i++) particles.push(new Particle(this.x, this.y, BLACK));
+            return true;
+        }
+        return false;
+    }
+    draw(ctx) {
+        ctx.fillStyle = (this.timer % 10 < 5) ? RED : BLACK;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = WHITE; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 10, 0, Math.PI * 2); ctx.stroke();
+    }
+}
+
+function getGoalRect() {
+    let h = cheats["BIG GOALS"] ? 400 : (cheats["SMALL GOALS"] ? 60 : goal_h_base);
+    let y = HEIGHT/2 - h/2;
+    if (cheats["MOVING GOALS"]) {
+        moving_goal_offset += 2 * moving_goal_dir;
+        if (Math.abs(moving_goal_offset) > 150) moving_goal_dir *= -1;
+        y += moving_goal_offset;
+    }
+    return {y: y, h: h};
+}
+
+class Ball {
+    constructor(x, y) {
+        this.x = x; this.y = y;
+        this.radius = 12; this.vx = 0; this.vy = 0; this.angle = 0;
+    }
+    update() {
+        if (cheats["GIANT BALL"]) this.radius = 40;
+        else if (cheats["TINY BALL"]) this.radius = 5;
+        else this.radius = 12;
+            
+        this.x += this.vx; this.y += this.vy;
+        
+        if (cheats["WIND FROM LEFT"]) this.vx += 0.2;
+        if (cheats["WIND FROM RIGHT"]) this.vx -= 0.2;
+        if (cheats["CRAZY BALL"]) {
+            this.vx += (Math.random() - 0.5) * 3;
+            this.vy += (Math.random() - 0.5) * 3;
+        }
+        
+        let friction = cheats["SLIPPERY PITCH"] ? 0.998 : (cheats["NO FRICTION"] ? 1.0 : 0.98);
+        this.vx *= friction; this.vy *= friction;
+
+        if (cheats["GRAVITY DOWN"]) this.vy += 0.5;
+        else if (cheats["ZERO GRAVITY"]) this.vy += (Math.random() - 0.5) * 0.2;
+        
+        if (cheats["MAGNETIC BALL"]) {
+            this.vx += (WIDTH/2 - this.x) * 0.001;
+            this.vy += (HEIGHT/2 - this.y) * 0.001;
+        }
+            
+        if (cheats["EXPLOSIVE BALL"] && (Math.abs(this.vx) > 5 || Math.abs(this.vy) > 5) && Math.random() < 0.05) {
+            bombs.push(new Bomb(this.x, this.y));
+        }
+
+        let restitution = cheats["BOUNCY BALL"] ? 1.2 : 0.8;
+        let bounce_w = cheats["LASER WALLS"] ? 2.5 : (cheats["BOUNCY WALLS"] ? 1.5 : restitution);
+        let goal = getGoalRect();
+
+        if (cheats["TELEPORT WALLS"]) {
+            if (this.x < 0) this.x = WIDTH;
+            if (this.x > WIDTH) this.x = 0;
+            if (this.y < 0) this.y = HEIGHT;
+            if (this.y > HEIGHT) this.y = 0;
+        } else if (!cheats["GHOST BALL"]) {
+            if (this.x - this.radius < 0) {
+                if (!(goal.y < this.y && this.y < goal.y + goal.h)) {
+                    this.x = this.radius; this.vx *= -bounce_w;
+                }
+            }
+            if (this.x + this.radius > WIDTH) {
+                if (!(goal.y < this.y && this.y < goal.y + goal.h)) {
+                    this.x = WIDTH - this.radius; this.vx *= -bounce_w;
+                }
+            }
+            if (this.y - this.radius < 0) {
+                this.y = this.radius; this.vy *= -bounce_w;
+            }
+            if (this.y + this.radius > HEIGHT) {
+                this.y = HEIGHT - this.radius; this.vy *= -bounce_w;
+            }
+        }
+        this.angle += this.vx * 0.15;
+    }
+    
+    draw(ctx) {
+        if (cheats["INVISIBLE BALL"]) {
+            ctx.strokeStyle = WHITE; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.stroke();
+            return;
+        }
+        let color = WHITE;
+        if (cheats["RAINBOW BALL"]) {
+            let t = Date.now() * 0.005;
+            color = `rgb(${127*Math.sin(t)+128}, ${127*Math.sin(t+2)+128}, ${127*Math.sin(t+4)+128})`;
+        }
+        
+        ctx.fillStyle = color;
+        if (cheats["SQUARE BALL"]) {
+            ctx.fillRect(this.x - this.radius, this.y - this.radius, this.radius*2, this.radius*2);
+            ctx.fillStyle = BLACK;
+            ctx.fillRect(this.x - this.radius*0.5, this.y - this.radius*0.5, this.radius, this.radius);
+        } else {
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = BLACK;
+            for (let i = 0; i < 3; i++) {
+                let patch_angle = this.angle + i * (Math.PI * 2 / 3);
+                let dist = this.radius * 0.5;
+                let px = this.x + Math.cos(patch_angle) * dist;
+                let py = this.y + Math.sin(patch_angle) * dist;
+                let patch_r = Math.max(2, this.radius * 0.35);
+                ctx.beginPath(); ctx.arc(px, py, patch_r, 0, Math.PI*2); ctx.fill();
+            }
+        }
+    }
+}
+
+class Player {
+    constructor(x, y, team, is_bot=true, role="defender") {
+        this.x = x; this.y = y; this.team = team;
+        this.radius = 15; this.speed = 4;
+        this.is_bot = is_bot; this.role = role;
+        this.kick_cooldown = 0; this.vx = 0; this.vy = 0;
+        
+        this.queue = []; this.current_cmd = null; this.cmd_timer = 0;
+        this.ignore_freeze = false; this.no_limits = false;
+        this.sync_mode = false; this.is_executing = false;
+        this.target_x = this.x; this.target_y = this.y;
+    }
+    
+    command_update() {
+        if (!this.is_executing) return;
+        if (this.queue.length === 0 && !this.current_cmd) {
+            this.is_executing = false; return;
+        }
+        
+        if (this.sync_mode) {
+            while (this.queue.length > 0 || this.current_cmd) {
+                if (!this.current_cmd && this.queue.length > 0) this.current_cmd = this.queue.shift();
+                if (this.current_cmd) {
+                    let parts = this.current_cmd.split(':');
+                    let cmd = parts[0];
+                    if (cmd === 'MOVE') {
+                        let dist = parseInt(parts[2]);
+                        if (parts[1] === 'UP') this.y -= dist;
+                        else if (parts[1] === 'DOWN') this.y += dist;
+                        else if (parts[1] === 'LEFT') this.x -= dist;
+                        else if (parts[1] === 'RIGHT') this.x += dist;
+                    } else if (cmd === 'TELEPORT') {
+                        this.x = parseInt(parts[1]); this.y = parseInt(parts[2]);
+                    } else if (cmd === 'KICK') {
+                        this.do_kick(parseInt(parts[1]));
+                    }
+                    this.current_cmd = null;
+                }
+            }
+            this.is_executing = false; return;
+        }
+
+        if (!this.current_cmd && this.queue.length > 0) {
+            this.current_cmd = this.queue.shift();
+            this.cmd_timer = 0;
+            if (this.current_cmd.startsWith('MOVE')) {
+                let parts = this.current_cmd.split(':');
+                let dist = parseInt(parts[2]);
+                this.target_x = this.x; this.target_y = this.y;
+                if (parts[1] === 'UP') this.target_y -= dist;
+                else if (parts[1] === 'DOWN') this.target_y += dist;
+                else if (parts[1] === 'LEFT') this.target_x -= dist;
+                else if (parts[1] === 'RIGHT') this.target_x += dist;
+            }
+        }
+
+        if (this.current_cmd) {
+            let parts = this.current_cmd.split(':');
+            let cmd = parts[0];
+            if (cmd === 'MOVE') {
+                let dx = this.target_x - this.x, dy = this.target_y - this.y;
+                let dist = Math.hypot(dx, dy);
+                let speed = 5;
+                if (dist <= speed) {
+                    this.x = this.target_x; this.y = this.target_y; this.current_cmd = null;
+                } else {
+                    this.x += (dx / dist) * speed; this.y += (dy / dist) * speed;
+                }
+            } else if (cmd === 'WAIT') {
+                this.cmd_timer++;
+                if (this.cmd_timer >= parseFloat(parts[1]) * 60) this.current_cmd = null;
+            } else if (cmd === 'TELEPORT') {
+                this.x = parseInt(parts[1]); this.y = parseInt(parts[2]); this.current_cmd = null;
+            } else if (cmd === 'KICK') {
+                this.do_kick(parseInt(parts[1])); this.current_cmd = null;
+            }
+            if (!this.current_cmd && this.queue.length === 0) this.is_executing = false;
+        }
+    }
+
+    do_kick(force) {
+        balls.forEach(b => {
+            if (Math.hypot(b.x - this.x, b.y - this.y) < this.radius + b.radius + 40) {
+                let ang = Math.atan2(b.y - this.y, b.x - this.x);
+                let actual_f = this.no_limits ? force : Math.min(force, 100);
+                b.vx += Math.cos(ang) * (actual_f / 5);
+                b.vy += Math.sin(ang) * (actual_f / 5);
+            }
+        });
+    }
+
+    update() {
+        if (cheats["GIANT BOTS"]) this.radius = 35;
+        else if (cheats["TINY BOTS"]) this.radius = 8;
+        else if (cheats["FAT BOTS"]) this.radius = 25;
+        else this.radius = 15;
+
+        this.vx = 0; this.vy = 0;
+        if (this.kick_cooldown > 0) this.kick_cooldown--;
+
+        let base_spd = this.speed;
+        if (cheats["SUPER SPEED"]) base_spd *= 2.5;
+        if (cheats["SLOW BOTS"] && this.is_bot) base_spd *= 0.3;
+        
+        let inv = (cheats["INVERTED CONTROLS"] && !this.is_bot) ? -1 : 1;
+
+        if (!this.is_bot) {
+            if (keysPressed['KeyW'] || keysPressed['ArrowUp']) this.vy = -base_spd * inv;
+            if (keysPressed['KeyS'] || keysPressed['ArrowDown']) this.vy = base_spd * inv;
+            if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) this.vx = -base_spd * inv;
+            if (keysPressed['KeyD'] || keysPressed['ArrowRight']) this.vx = base_spd * inv;
+            if (keysPressed['Space'] && this.kick_cooldown === 0) {
+                this.do_kick(cheats["SUPER KICK"] ? 50 : 25);
+                this.kick_cooldown = 15;
+            }
+        } else {
+            if (this.current_cmd || this.is_executing) {
+                this.command_update();
+            } else if (balls.length > 0 && !cheats["ZOMBIE BOTS"]) {
+                let target_ball = balls.reduce((prev, curr) => 
+                    (Math.hypot(curr.x - this.x, curr.y - this.y) < Math.hypot(prev.x - this.x, prev.y - this.y)) ? curr : prev
+                );
+                let dist = Math.hypot(target_ball.x - this.x, target_ball.y - this.y);
+                let enemy_goal_x = this.team === 0 ? WIDTH : 0;
+                let own_goal_x = this.team === 0 ? 0 : WIDTH;
+                
+                let target_x = target_ball.x, target_y = target_ball.y;
+                if (this.role === "defender") {
+                    let def_x = this.team === 0 ? WIDTH * 0.2 : WIDTH * 0.8;
+                    target_x = def_x; target_y = target_ball.y;
+                    if (dist < 300) { target_x = target_ball.x; target_y = target_ball.y; }
+                }
+
+                let ang = Math.atan2(target_y - this.y, target_x - this.x);
+                if (cheats["DRUNK BOTS"]) ang += (Math.random() - 0.5) * 2;
+                
+                if (Math.hypot(target_x - this.x, target_y - this.y) > 10) {
+                    this.vx = Math.cos(ang) * base_spd; this.vy = Math.sin(ang) * base_spd;
+                }
+
+                if (dist < this.radius + target_ball.radius + 15 && this.kick_cooldown === 0) {
+                    let ball_to_enemy_goal = Math.abs(enemy_goal_x - target_ball.x);
+                    let ball_to_own_goal = Math.abs(own_goal_x - target_ball.x);
+                    if (ball_to_enemy_goal < ball_to_own_goal) {
+                        this.do_kick(cheats["SUPER KICK"] ? 25 : 12); 
+                        this.kick_cooldown = 30;
+                    }
+                }
+            } else if (cheats["ZOMBIE BOTS"]) {
+                let target_p = players.find(p => !p.is_bot) || players[0];
+                let ang = Math.atan2(target_p.y - this.y, target_p.x - this.x);
+                this.vx = Math.cos(ang) * base_spd * 0.8;
+                this.vy = Math.sin(ang) * base_spd * 0.8;
+            }
+        }
+
+        this.x += this.vx; this.y += this.vy;
+        
+        if (!cheats["NO BOUNDS"]) {
+            if (this.is_bot) {
+                if (this.x < 0) this.x = WIDTH;
+                else if (this.x > WIDTH) this.x = 0;
+                if (this.y < 0) this.y = HEIGHT;
+                else if (this.y > HEIGHT) this.y = 0;
+            } else {
+                this.x = Math.max(this.radius, Math.min(WIDTH - this.radius, this.x));
+                this.y = Math.max(this.radius, Math.min(HEIGHT - this.radius, this.y));
+            }
+        }
+    }
+
+    draw(ctx) {
+        if (this.is_bot && cheats["INVISIBLE BOTS"]) return;
+
+        let color = this.team === 0 ? RED : BLUE;
+        if (cheats["ZOMBIE BOTS"] && this.is_bot) color = '#006400';
+        if (cheats["COLORFUL BOTS"] && this.is_bot) {
+            color = `rgb(${Math.random()*205+50},${Math.random()*205+50},${Math.random()*205+50})`;
+        }
+        
+        if (this.is_bot && this.is_executing) {
+            ctx.strokeStyle = NEON_GREEN; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI*2); ctx.stroke();
+        }
+            
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+        if (this.is_bot) {
+            ctx.fillStyle = WHITE;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius/2, 0, Math.PI*2); ctx.fill();
+        }
+    }
+}
+
+let activeBot = null;
+const botQueue = [];
+
+function toggleAdminPanel() {
+    const layer = document.getElementById('admin-panel-layer');
+    if (layer.classList.contains('hidden')) {
+        layer.classList.remove('hidden');
+        renderAdminPanel();
+    } else {
+        layer.classList.add('hidden');
+    }
+}
+
+function renderAdminPanel() {
+    const cheatsGrid = document.getElementById('cheats-grid');
+    const itemsGrid = document.getElementById('items-grid');
+    cheatsGrid.innerHTML = '';
+    itemsGrid.innerHTML = '';
+
+    // Читы
+    for (const [name, state] of Object.entries(cheats)) {
+        const btn = document.createElement('button');
+        btn.textContent = name;
+        btn.className = `text-xs text-white p-1 rounded font-bold border border-gray-600 `;
+        
+        if (["CLEAR BOMBS", "CLEAR BALLS", "SPAWN BALL", "RESET SCORE", "ADD TIME"].includes(name)) {
+            btn.classList.add('bg-yellow-600');
+        } else {
+            btn.classList.add(state ? 'bg-green-600' : 'bg-red-700');
+        }
+
+        btn.onclick = () => {
+            if (name === "CLEAR BOMBS") bombs = [];
+            else if (name === "CLEAR BALLS") balls = [];
+            else if (name === "SPAWN BALL") balls.push(new Ball(WIDTH/2, HEIGHT/2));
+            else if (name === "RESET SCORE") score = [0, 0];
+            else if (name === "ADD TIME") match_time += 60*60;
+            else {
+                cheats[name] = !cheats[name];
+                if (name === "MULTI BALL") {
+                    if (cheats[name]) for(let i=0; i<4; i++) balls.push(new Ball(WIDTH/2, HEIGHT/2));
+                    else balls.splice(1);
+                }
+            }
+            renderAdminPanel();
+        };
+        cheatsGrid.appendChild(btn);
+    }
+
+    // Предметы
+    const items = ["Золотой Ключ", "Кисть", "Пульт", "Фиол. Ключ", "Самый Лучший Предмет В Игре"];
+    items.forEach(item => {
+        const btn = document.createElement('button');
+        btn.textContent = item;
+        btn.className = `text-xs text-white p-2 rounded font-bold border border-gray-500 `;
+        if (item === "Самый Лучший Предмет В Игре") {
+            btn.classList.add('bg-purple-800', 'flex-grow');
+            btn.onclick = () => {
+                document.getElementById('admin-panel-layer').classList.add('hidden');
+                document.getElementById('password-modal-layer').classList.remove('hidden');
+                document.getElementById('super-password-modal').classList.remove('hidden');
+                document.getElementById('super-pass-input').focus();
+            };
+        } else {
+            btn.classList.add('bg-gray-800');
+            btn.onclick = () => {
+                cheat_flag_active = true;
+                if (item === "Золотой Ключ") { key_collected = true; door_unlocked = true; }
+                else if (!inventory.includes(item)) inventory.push(item);
+            };
+        }
+        itemsGrid.appendChild(btn);
+    });
+}
+
+function triggerCheatTrap(msg, submsg, seconds) {
+    cheat_quit_timer = seconds * 60;
+    cheat_quit_message = msg;
+    cheat_quit_submessage = submsg;
+}
+
+function openBotCommander(bot) {
+    activeBot = bot;
+    botQueue.length = 0;
+    const layer = document.getElementById('bot-cmd-layer');
+    layer.classList.remove('hidden');
+    document.getElementById('bot-cmd-title').textContent = `ТАКТИЧЕСКИЙ ТЕРМИНАЛ: Бот ${bot.team + 1}`;
+    document.getElementById('sync-chk').checked = bot.sync_mode;
+    document.getElementById('ignore-freeze-chk').checked = bot.ignore_freeze;
+    document.getElementById('god-chk').checked = bot.no_limits;
+    renderBotQueue();
+}
+
+function renderBotQueue() {
+    const list = document.getElementById('cmd-queue-list');
+    list.innerHTML = '';
+    botQueue.forEach((cmd, i) => {
+        const div = document.createElement('div');
+        div.className = "bg-[#003200] border border-[#39FF14] text-[#39FF14] p-1 mb-1 text-xs cursor-pointer";
+        div.textContent = `${i+1}. ${cmd}`;
+        list.appendChild(div);
+    });
+}
+
+document.getElementById('close-admin').onclick = () => document.getElementById('admin-panel-layer').classList.add('hidden');
+document.getElementById('close-bot-cmd').onclick = () => document.getElementById('bot-cmd-layer').classList.add('hidden');
+
+// Кнопки команд для бота
+const cmds = ["MOVE:UP:50", "MOVE:DOWN:50", "MOVE:LEFT:50", "MOVE:RIGHT:50", "TELEPORT:500:300", "KICK:50", "WAIT:1"];
+const cmdLabels = ["MOVE UP", "MOVE DOWN", "MOVE LFT", "MOVE RGT", "TELEPORT", "KICK", "WAIT"];
+const cmdContainer = document.getElementById('cmd-buttons');
+cmds.forEach((cmd, i) => {
+    const btn = document.createElement('button');
+    btn.textContent = cmdLabels[i];
+    btn.className = "bg-[#003200] border border-[#39FF14] text-white text-xs p-2 rounded";
+    btn.onclick = () => { botQueue.push(cmd); renderBotQueue(); };
+    cmdContainer.appendChild(btn);
+});
+
+document.getElementById('btn-launch-bot').onclick = () => {
+    if (activeBot) {
+        activeBot.sync_mode = document.getElementById('sync-chk').checked;
+        activeBot.ignore_freeze = document.getElementById('ignore-freeze-chk').checked;
+        activeBot.no_limits = document.getElementById('god-chk').checked;
+        activeBot.queue = [...botQueue];
+        activeBot.is_executing = true;
+        document.getElementById('bot-cmd-layer').classList.add('hidden');
+    }
+};
+
+document.getElementById('btn-possess').onclick = () => {
+    if (activeBot) {
+        players.forEach(p => p.is_bot = true);
+        activeBot.is_bot = false;
+        activeBot.is_executing = false;
+        activeBot.queue = [];
+        document.getElementById('bot-cmd-layer').classList.add('hidden');
+    }
+};
+
+window.addEventListener('keydown', e => {
+    keysPressed[e.code] = true;
+    
+    if (cheat_quit_timer > 0) return;
+
+    if (e.code === 'Enter') {
+        const passLayer = document.getElementById('password-modal-layer');
+        if (!passLayer.classList.contains('hidden')) {
+            if (!document.getElementById('admin-password-modal').classList.contains('hidden')) {
+                if (document.getElementById('admin-pass-input').value === 'saturn_890') {
+                    admin_unlocked = true;
+                    admin_password_entered = true;
+                    passLayer.classList.add('hidden');
+                    document.getElementById('admin-password-modal').classList.add('hidden');
+                    toggleAdminPanel();
+                } else {
+                    passLayer.classList.add('hidden');
+                    document.getElementById('admin-password-modal').classList.add('hidden');
+                }
+                document.getElementById('admin-pass-input').value = '';
+            }
+            else if (!document.getElementById('super-password-modal').classList.contains('hidden')) {
+                // Тот самый невозможный пароль
+                if (document.getElementById('super-pass-input').value === "J\u202eu\u202ep\u202ei\u202et\u202ee\u202er\u202e1\u202e2\u202e3\u202eٸ鹿琸香%u023Ȃ\u202e꩐") {
+                    triggerCheatTrap("ТЫ ЖАЛКИЙ ЧИТЕР!", "Теперь мы всё знаем, ПРОВАЛИВАЙ ОТСЮДА!", 15);
+                }
+                passLayer.classList.add('hidden');
+                document.getElementById('super-password-modal').classList.add('hidden');
+                document.getElementById('super-pass-input').value = '';
+            }
+            else if (!document.getElementById('destruct-password-modal').classList.contains('hidden')) {
+                if (document.getElementById('destruct-pass-input').value === 'saturn') world_destruction = true;
+                passLayer.classList.add('hidden');
+                document.getElementById('destruct-password-modal').classList.add('hidden');
+                document.getElementById('destruct-pass-input').value = '';
+            }
+        } else if (!in_menu) {
+            if (admin_password_entered) {
+                toggleAdminPanel();
+            } else {
+                document.getElementById('password-modal-layer').classList.remove('hidden');
+                document.getElementById('admin-password-modal').classList.remove('hidden');
+                document.getElementById('admin-pass-input').focus();
+            }
+        }
+    }
+    
+    if (e.code === 'Escape') {
+        document.getElementById('password-modal-layer').classList.add('hidden');
+        document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+        document.getElementById('admin-panel-layer').classList.add('hidden');
+        document.getElementById('bot-cmd-layer').classList.add('hidden');
+        if (!in_menu) {
+            in_menu = true;
+            admin_unlocked = false;
+        }
+    }
+    
+    if (e.code === 'Delete' && !in_menu) {
+        document.getElementById('password-modal-layer').classList.remove('hidden');
+        document.getElementById('destruct-password-modal').classList.remove('hidden');
+        document.getElementById('destruct-pass-input').focus();
+    }
+    
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        show_inventory = !show_inventory;
+    }
+});
+
+window.addEventListener('keyup', e => keysPressed[e.code] = false);
+
+canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    mouseX = (e.clientX - rect.left) * scaleX;
+    mouseY = (e.clientY - rect.top) * scaleY;
+});
+
+function drawKey(ctx, x, y, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x+10, y+15, 8, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = BLACK;
+    ctx.beginPath(); ctx.arc(x+10, y+15, 3, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.fillRect(x+18, y+13, 16, 4);
+    ctx.fillRect(x+24, y+17, 4, 6);
+    ctx.fillRect(x+30, y+17, 4, 6);
+}
+
+function ptInRect(x, y, rx, ry, rw, rh) {
+    return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
+}
+
+canvas.addEventListener('mousedown', e => {
+    if (cheat_quit_timer > 0) return;
+    const adminLayer = document.getElementById('admin-panel-layer');
+    const botLayer = document.getElementById('bot-cmd-layer');
+    const passLayer = document.getElementById('password-modal-layer');
+    
+    if (!adminLayer.classList.contains('hidden') || !botLayer.classList.contains('hidden') || !passLayer.classList.contains('hidden')) return;
+
+    if (in_menu) {
+        if (in_secret_room) {
+            if (cleaning_anim_timer > 0 || ending_timer > 0 || gate_opening || white_screen_timer > 0) return;
+            
+            if (ptInRect(mouseX, mouseY, 20, 20, 100, 40)) in_secret_room = false; // Назад
+            else if (ptInRect(mouseX, mouseY, 50, HEIGHT - 150, 100, 100) && !chest_opened) { // Сундук
+                chest_opened = true;
+                inventory.push("Запыл. Пульт");
+                secret_msg = "Вы нашли запыленный пульт!"; secret_msg_timer = 180;
+            } else if (ptInRect(mouseX, mouseY, WIDTH/2 - 150, HEIGHT/2 - 150, 300, 300)) { // Врата
+                if (cheat_flag_active) triggerCheatTrap("ТАК НЕЛЬЗЯ!", "Читерам вход воспрещен!", 10);
+                else {
+                    if (inventory.includes("Пульт")) gate_opening = true;
+                    else if (inventory.includes("Запыл. Пульт")) {
+                        if (inventory.includes("Кисть")) cleaning_anim_timer = 1;
+                        else { secret_msg = "Пульт весь в пыли. Чем бы его очистить?"; secret_msg_timer = 180; }
+                    } else { secret_msg = "Врата заперты. Нужен какой-то механизм."; secret_msg_timer = 180; }
+                }
+            }
+        } else if (in_rooms) {
+            if (current_room < 100) {
+                if (ptInRect(mouseX, mouseY, WIDTH/2 - 60, HEIGHT/2 - 100, 120, 200) && !room_door_opening) {
+                    if (cheat_flag_active) triggerCheatTrap("ТАК НЕЛЬЗЯ!", "Читерам вход воспрещен!", 10);
+                    else if (current_room === 0) {
+                        if (inventory.includes("Фиол. Ключ")) {
+                            room_door_opening = true; secret_msg = "Замок открыт!"; secret_msg_timer = 60;
+                        } else { secret_msg = "Нужен Фиолетовый Ключ! (Ищи у ботов на поле)"; secret_msg_timer = 180; }
+                    } else room_door_opening = true;
+                }
+            }
+            if (ptInRect(mouseX, mouseY, 20, 20, 220, 40)) in_rooms = false; // Назад
+        } else {
+            // Главное меню
+            if (ptInRect(mouseX, mouseY, WIDTH/2 - 300, 80, 600, 60) && !key_visible && !key_collected) key_visible = true; // Заголовок
+            
+            if (key_visible && ptInRect(mouseX, mouseY, WIDTH/2 - 20, 180, 40, 30)) { // Ключ
+                key_collected = true; key_visible = false; door_unlocked = true;
+            }
+            
+            if (door_unlocked && ptInRect(mouseX, mouseY, 630, 250, 60, 50) && !main_door_opening) { // Дверь
+                if (cheat_flag_active) triggerCheatTrap("ТАК НЕЛЬЗЯ!", "Читерам вход воспрещен!", 10);
+                else main_door_opening = true;
+            }
+            
+            // Кнопки режимов
+            if (mouseX >= 400 && mouseX <= 600) {
+                if (mouseY >= 250 && mouseY <= 300) { match_time_max = 0; match_time = 0; startMatch(); }
+                if (mouseY >= 320 && mouseY <= 370) { match_time_max = 3*60*60; match_time = match_time_max; startMatch(); }
+                if (mouseY >= 390 && mouseY <= 440) { match_time_max = 15*60*60; match_time = match_time_max; startMatch(); }
+                if (mouseY >= 460 && mouseY <= 510) { match_time_max = 30*60*60; match_time = match_time_max; startMatch(); }
+            }
+        }
+    } else {
+        // В матче
+        let clickedItem = false;
+        players.forEach(p => {
+            if (p.is_bot && Math.hypot(mouseX - p.x, mouseY - p.y) < p.radius + 15) {
+                if (!inventory.includes("Фиол. Ключ")) {
+                    inventory.push("Фиол. Ключ");
+                    secret_msg = "Получен Фиолетовый Ключ!"; secret_msg_timer = 180;
+                }
+                if (cheats["BOT COMMANDER"]) { openBotCommander(p); clickedItem = true; }
+            }
+        });
+        if (!clickedItem && match_time_max === 0) {
+            balls.forEach(b => {
+                if (Math.hypot(mouseX - b.x, mouseY - b.y) <= b.radius + 15) {
+                    if (!inventory.includes("Кисть")) {
+                        inventory.push("Кисть");
+                        secret_msg = "Получена Кисть!"; secret_msg_timer = 180;
+                    }
+                    clickedItem = true;
+                }
+            });
+        }
+        if (!clickedItem && cheats["SPAWN BOMBS"]) bombs.push(new Bomb(mouseX, mouseY));
+    }
+});
+
+function startMatch() {
+    in_menu = false;
+    admin_unlocked = false;
+    admin_password_entered = false; // Сбрасываем запомненный пароль
+    resetGame();
+}
+
+function resetGame() {
+    balls = [new Ball(WIDTH/2, HEIGHT/2)];
+    bombs = []; particles = [];
+    // Все боты по умолчанию
+    players = [
+        new Player(100, HEIGHT/2, 0, true, "attacker"),
+        new Player(200, HEIGHT/3, 0, true, "defender"),
+        new Player(200, HEIGHT*2/3, 0, true, "defender"),
+        new Player(WIDTH-100, HEIGHT/2, 1, true, "attacker"),
+        new Player(WIDTH-200, HEIGHT/3, 1, true, "defender"),
+        new Player(WIDTH-200, HEIGHT*2/3, 1, true, "defender"),
+    ];
+}
+
+function generateFurniture(seed) {
+    // Простой псевдорандом для постоянства мебели в комнатах
+    let m_w = 123456789;
+    let m_z = 987654321;
+    let mask = 0xffffffff;
+    function seed_random(i) { m_w = (123456789 + i) & mask; m_z = (987654321 - i) & mask; }
+    function random() {
+        m_z = (36969 * (m_z & 65535) + (m_z >> 16)) & mask;
+        m_w = (18000 * (m_w & 65535) + (m_w >> 16)) & mask;
+        let result = ((m_z << 16) + (m_w & 65535)) >>> 0;
+        result /= 4294967296;
+        return result;
+    }
+    
+    seed_random(seed);
+    let furniture = [];
+    let num = Math.floor(random() * 4) + 1;
+    for (let i=0; i<num; i++) {
+        furniture.push({
+            type: Math.floor(random() * 3),
+            x: Math.floor(random() * (WIDTH - 250)) + 50,
+            y: Math.floor(random() * (HEIGHT/2 - 200)) + HEIGHT/2 + 50,
+            color: `rgb(${Math.floor(random()*150)+50}, ${Math.floor(random()*150)+50}, ${Math.floor(random()*150)+50})`
+        });
+    }
+    return furniture;
+}
+
+function update() {
+    if (cheat_quit_timer > 0) {
+        cheat_quit_timer--;
+        if (cheat_quit_timer <= 0) {
+            // Эмуляция закрытия игры - черный экран
+            document.body.innerHTML = "<div style='color:red; font-size:40px; font-weight:bold; text-align:center; margin-top:20vh;'>ИГРА ЗАКРЫТА СИСТЕМОЙ АНТИЧИТА</div>";
+            return;
+        }
+    }
+
+    if (!in_menu && cheat_quit_timer === 0) {
+        if (match_time > 0) {
+            match_time--;
+            if (match_time <= 0) { in_menu = true; admin_unlocked = false; admin_password_entered = false; }
+        }
+        
+        if (cheats["BOMB RAIN"] && Math.random() < 0.05) bombs.push(new Bomb(Math.random()*WIDTH, Math.random()*HEIGHT));
+        
+        for (let i = bombs.length - 1; i >= 0; i--) {
+            if (bombs[i].update()) bombs.splice(i, 1);
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+
+        balls.forEach(b => {
+            if (!cheats["FREEZE ALL"] || Math.abs(b.vx)>0.5 || Math.abs(b.vy)>0.5) b.update();
+        });
+        
+        let goal = getGoalRect();
+
+        if (!cheats["FREEZE ALL"]) {
+            players.forEach(p => {
+                if (cheats["FREEZE BOTS"] && p.is_bot && !(p.ignore_freeze && p.is_executing)) return;
+                
+                balls.forEach(b => {
+                    let dist = Math.hypot(b.x - p.x, b.y - p.y);
+                    if (dist < p.radius + b.radius) {
+                        let overlap = p.radius + b.radius - dist;
+                        let ang = Math.atan2(b.y - p.y, b.x - p.x);
+                        
+                        if (cheats["PINBALL MODE"]) {
+                            b.vx += Math.cos(ang) * 15; b.vy += Math.sin(ang) * 15;
+                        } else {
+                            b.x += Math.cos(ang) * overlap; b.y += Math.sin(ang) * overlap;
+                            b.vx += Math.cos(ang) * 2; b.vy += Math.sin(ang) * 2;
+                        }
+                    }
+                });
+                
+                players.forEach(p2 => {
+                    if (p !== p2) {
+                        let dist = Math.hypot(p2.x - p.x, p2.y - p.y);
+                        if (dist < p.radius + p2.radius) {
+                            let overlap = p.radius + p2.radius - dist;
+                            let ang = Math.atan2(p2.y - p.y, p2.x - p.x);
+                            p2.x += Math.cos(ang) * (overlap/2); p2.y += Math.sin(ang) * (overlap/2);
+                            p.x -= Math.cos(ang) * (overlap/2); p.y -= Math.sin(ang) * (overlap/2);
+                        }
+                    }
+                });
+            });
+        }
+
+        players.forEach(p => {
+            if (cheats["FREEZE BOTS"] && p.is_bot && !(p.ignore_freeze && p.is_executing)) return;
+            if (!cheats["FREEZE ALL"] || (p.is_bot && p.ignore_freeze && p.is_executing)) p.update();
+        });
+
+        balls.forEach(b => {
+            if (b.x - b.radius < 45 && goal.y < b.y && b.y < goal.y + goal.h) {
+                score[1]++; if (!cheats["AUTO SCORE"]) resetGame();
+            }
+            if (b.x + b.radius > WIDTH - 45 && goal.y < b.y && b.y < goal.y + goal.h) {
+                score[0]++; if (!cheats["AUTO SCORE"]) resetGame();
+            }
+        });
+    }
+
+    if (in_menu) {
+        if (main_door_opening && !in_secret_room && !in_rooms) {
+            main_door_timer += 2;
+            if (main_door_timer >= 60) {
+                main_door_opening = false; main_door_timer = 0; in_secret_room = true;
+            }
+        }
+        if (in_rooms) {
+            if (room_door_opening) {
+                room_door_timer += 2;
+                if (room_door_timer >= 120) {
+                    room_door_opening = false; room_door_timer = 0; current_room++;
+                    currentRoomFurniture = generateFurniture(current_room + 100);
+                }
+            }
+            if (current_room >= 100 && currentRoomFurniture.length === 0) {
+                // Initialize if missed
+            } else if (current_room === 0 && currentRoomFurniture.length === 0) {
+                currentRoomFurniture = generateFurniture(current_room + 100);
+            }
+        } else if (in_secret_room) {
+            if (gate_opening) {
+                gate_open_timer++;
+                if (gate_open_timer > 100) { gate_opening = false; white_screen_timer = 300; }
+            } else if (white_screen_timer > 0) {
+                white_screen_timer--;
+                if (white_screen_timer <= 0) {
+                    rooms_unlocked = true; in_secret_room = false; in_rooms = true; current_room = 0;
+                    currentRoomFurniture = generateFurniture(current_room + 100);
+                }
+            } else if (cleaning_anim_timer > 0) {
+                cleaning_anim_timer++;
+                if (cleaning_anim_timer > 120) {
+                    cleaning_anim_timer = 0;
+                    inventory = inventory.filter(i => i !== "Запыл. Пульт");
+                    inventory.push("Пульт");
+                    secret_msg = "Пульт очищен!"; secret_msg_timer = 120;
+                }
+            } else if (ending_timer > 0) {
+                ending_timer++; // Оставлено для совместимости логики, хотя переход теперь на врата
+            }
+        }
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    
+    // Землетрясение
+    let eq_x = 0, eq_y = 0;
+    if (!in_menu && cheats["EARTHQUAKE"]) {
+        eq_x = (Math.random() - 0.5) * 10; eq_y = (Math.random() - 0.5) * 10;
+    }
+    ctx.save();
+    ctx.translate(eq_x, eq_y);
+
+    if (in_menu) {
+        if (in_rooms) {
+            if (current_room >= 100) {
+                ctx.fillStyle = BLACK; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                ctx.fillStyle = WHITE; ctx.font = "36px Arial"; ctx.textAlign = "center";
+                ctx.fillText("ВЫ ПРОШЛИ ВСЕ 100 КОМНАТ! ИСТИННАЯ КОНЦОВКА.", WIDTH/2, HEIGHT/2);
+            } else {
+                ctx.fillStyle = "#646464"; ctx.fillRect(0, 0, WIDTH, HEIGHT); // Стены
+                ctx.fillStyle = "#505050"; ctx.fillRect(0, HEIGHT/2 + 50, WIDTH, HEIGHT/2 - 50); // Пол
+                
+                // Мебель
+                currentRoomFurniture.forEach(f => {
+                    ctx.fillStyle = f.color;
+                    if (f.type === 0) {
+                        ctx.fillRect(f.x, f.y, 100, 40);
+                        ctx.fillRect(f.x+10, f.y+40, 10, 40); ctx.fillRect(f.x+80, f.y+40, 10, 40);
+                    } else if (f.type === 1) {
+                        ctx.fillRect(f.x, f.y-100, 80, 150);
+                        ctx.strokeStyle = BLACK; ctx.lineWidth = 2;
+                        ctx.beginPath(); ctx.moveTo(f.x+40, f.y-100); ctx.lineTo(f.x+40, f.y+50); ctx.stroke();
+                    } else if (f.type === 2) {
+                        ctx.fillRect(f.x, f.y, 120, 60);
+                        ctx.fillStyle = WHITE; ctx.fillRect(f.x+10, f.y+10, 40, 40);
+                    }
+                });
+
+                // Дверь
+                let dw = 120, dh = 200, dx = WIDTH/2 - 60, dy = HEIGHT/2 - 100;
+                ctx.fillStyle = BLACK; ctx.fillRect(dx, dy, dw, dh); // Проем
+                
+                let door_w = Math.max(0, 120 - room_door_timer);
+                if (door_w > 0) {
+                    ctx.fillStyle = "#462814"; ctx.fillRect(dx, dy, door_w, dh); // Полотно
+                    ctx.strokeStyle = "#28140A"; ctx.lineWidth = 5; ctx.strokeRect(dx, dy, door_w, dh);
+                    if (door_w > 30) {
+                        ctx.fillStyle = "#C8B432";
+                        ctx.beginPath(); ctx.arc(dx + door_w - 20, dy + dh/2, 8, 0, Math.PI*2); ctx.fill();
+                    }
+                }
+
+                ctx.fillStyle = WHITE; ctx.font = "74px Arial"; ctx.textAlign = "right";
+                ctx.fillText(current_room.toString(), WIDTH - 20, 70);
+
+                if (current_room === 0 && !room_door_opening) {
+                    ctx.fillStyle = PURPLE; ctx.fillRect(dx + 60 - 20, dy + 100 - 20, 40, 50);
+                    ctx.fillStyle = BLACK; 
+                    ctx.beginPath(); ctx.arc(dx + 60, dy + 100, 5, 0, Math.PI*2); ctx.fill();
+                    ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.moveTo(dx+60, dy+100); ctx.lineTo(dx+60, dy+120); ctx.stroke();
+                }
+            }
+            // Кнопка назад
+            ctx.fillStyle = "#502828"; ctx.fillRect(20, 20, 220, 40);
+            ctx.fillStyle = WHITE; ctx.font = "24px Arial"; ctx.textAlign = "left";
+            ctx.fillText("НАЗАД В МЕНЮ", 35, 48);
+
+        } else if (in_secret_room) {
+            if (gate_opening) {
+                ctx.fillStyle = "#0A0A0F"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                ctx.fillStyle = WHITE; ctx.fillRect(WIDTH/2 - 150, HEIGHT/2 - 150, 300, 300);
+                let offset = Math.min(150, gate_open_timer * 2);
+                ctx.fillStyle = "#28282D";
+                ctx.fillRect(WIDTH/2 - 150 - offset, HEIGHT/2 - 150, 150, 300);
+                ctx.fillRect(WIDTH/2 + offset, HEIGHT/2 - 150, 150, 300);
+            } else if (white_screen_timer > 0) {
+                ctx.fillStyle = WHITE; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+            } else if (ending_timer > 0) {
+                 if (ending_timer < 255) {
+                    ctx.fillStyle = BLACK; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                    ctx.fillStyle = `rgba(255,255,255,${ending_timer/255})`; ctx.fillRect(0,0,WIDTH,HEIGHT);
+                } else if (ending_timer < 400) {
+                    ctx.fillStyle = WHITE; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                } else {
+                    ctx.fillStyle = BLACK; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                    ctx.fillStyle = WHITE; ctx.font = "36px Arial"; ctx.textAlign = "center";
+                    ctx.fillText("конец ...", WIDTH/2, HEIGHT/2);
+                }
+            } else {
+                ctx.fillStyle = "#0A0A0F"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                // Назад
+                ctx.fillStyle = "#502828"; ctx.fillRect(20, 20, 100, 40);
+                ctx.fillStyle = WHITE; ctx.font = "24px Arial"; ctx.textAlign = "left";
+                ctx.fillText("НАЗАД", 35, 48);
+                
+                // Врата
+                ctx.fillStyle = "#28282D"; ctx.fillRect(WIDTH/2 - 150, HEIGHT/2 - 150, 300, 300);
+                ctx.strokeStyle = BLACK; ctx.lineWidth = 5; ctx.strokeRect(WIDTH/2 - 150, HEIGHT/2 - 150, 300, 300);
+                ctx.beginPath(); ctx.moveTo(WIDTH/2, HEIGHT/2 - 150); ctx.lineTo(WIDTH/2, HEIGHT/2 + 150); ctx.stroke();
+                ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(WIDTH/2, HEIGHT/2, 40, 0, Math.PI*2); ctx.stroke();
+
+                // Сундук
+                if (chest_opened) {
+                    ctx.fillStyle = "#644628"; ctx.fillRect(50, HEIGHT - 150, 100, 100);
+                    ctx.fillStyle = "#28140A"; ctx.fillRect(50, HEIGHT - 130, 100, 60);
+                } else {
+                    ctx.fillStyle = "#8B4513"; ctx.fillRect(50, HEIGHT - 150, 100, 100);
+                    ctx.fillStyle = YELLOW; ctx.fillRect(90, HEIGHT - 110, 20, 20);
+                }
+
+                if (cleaning_anim_timer > 0) {
+                    ctx.fillStyle = "rgba(0,0,0,0.8)"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                    let rx = WIDTH/2 - 25, ry = HEIGHT/2 - 50;
+                    ctx.fillStyle = "#3C3C3C"; ctx.fillRect(rx, ry, 50, 100);
+                    if (cleaning_anim_timer < 80) {
+                        ctx.fillStyle = GRAY;
+                        for(let i=0; i<30; i++) {
+                            ctx.fillRect(rx + Math.random()*50, ry + Math.random()*100, 2, 2);
+                        }
+                    }
+                    let bx = rx - 30 + Math.sin(cleaning_anim_timer * 0.3) * 60;
+                    let by = ry + 20 + Math.cos(cleaning_anim_timer * 0.1) * 20;
+                    ctx.strokeStyle = "#8B4513"; ctx.lineWidth = 6;
+                    ctx.beginPath(); ctx.moveTo(bx, by+20); ctx.lineTo(bx+20, by); ctx.stroke();
+                    ctx.fillStyle = "#C89632";
+                    ctx.beginPath(); ctx.moveTo(bx+20, by); ctx.lineTo(bx+30, by-10); ctx.lineTo(bx+25, by-15); ctx.fill();
+                }
+            }
+        } else {
+            // Главное меню
+            ctx.fillStyle = "#141E28"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+            ctx.fillStyle = WHITE; ctx.font = "74px Arial"; ctx.textAlign = "center";
+            ctx.fillText("CLASSIC FOOTBALL GAME", WIDTH/2, 120);
+
+            const btns = [["ТРЕНИРОВКА", 250], ["МАТЧ (3 МИН)", 320], ["ПОЛУФИНАЛ (15 МИН)", 390], ["ФИНАЛ (30 МИН)", 460]];
+            ctx.font = "24px Arial";
+            btns.forEach(b => {
+                let rect = {x: 400, y: b[1], w: 200, h: 50};
+                let hover = ptInRect(mouseX, mouseY, rect.x, rect.y, rect.w, rect.h);
+                ctx.fillStyle = hover ? "#329632" : GREEN;
+                ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+                ctx.strokeStyle = WHITE; ctx.lineWidth = 2; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+                ctx.fillStyle = WHITE; ctx.fillText(b[0], WIDTH/2, rect.y + 32);
+            });
+
+            // Главная Дверь
+            let dx = 630, dy = 250, dw = 60, dh = 50;
+            if (door_unlocked) {
+                ctx.fillStyle = "#0A0A0F"; ctx.fillRect(dx, dy, dw, dh);
+                let w = Math.max(0, 60 - main_door_timer);
+                if (w > 0) {
+                    ctx.fillStyle = "#8B4513"; ctx.fillRect(dx, dy, w, dh);
+                    ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(dx, dy, w, dh);
+                    if (w > 15) {
+                        ctx.fillStyle = "#C8B432"; ctx.beginPath(); ctx.arc(dx + w - 10, dy + dh/2, 4, 0, Math.PI*2); ctx.fill();
+                    }
+                }
+            } else {
+                let hover = ptInRect(mouseX, mouseY, dx, dy, dw, dh);
+                ctx.fillStyle = hover ? "#8B4513" : "#A0522D";
+                ctx.fillRect(dx, dy, dw, dh);
+                ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(dx, dy, dw, dh);
+                
+                ctx.fillStyle = GRAY; ctx.fillRect(dx + dw - 22, dy + dh/2 - 10, 16, 20);
+                ctx.fillStyle = BLACK; 
+                ctx.beginPath(); ctx.arc(dx + dw - 14, dy + dh/2 - 2, 3, 0, Math.PI*2); ctx.fill();
+                ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx+dw-14, dy+dh/2-2); ctx.lineTo(dx+dw-14, dy+dh/2+6); ctx.stroke();
+                
+                ctx.font = "16px Arial";
+                if (key_collected) { ctx.fillStyle = YELLOW; ctx.fillText("OPEN IT!", dx + 30, dy - 5); }
+                else { ctx.fillStyle = "#963232"; ctx.fillText("LOCKED", dx + 30, dy - 5); }
+            }
+
+            if (key_visible) {
+                let kx = WIDTH/2 - 20, ky = 180;
+                if (ptInRect(mouseX, mouseY, kx, ky, 40, 30)) {
+                    ctx.strokeStyle = "#FFFF96"; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(kx+20, ky+15, 25, 0, Math.PI*2); ctx.stroke();
+                }
+                drawKey(ctx, kx, ky, YELLOW);
+                ctx.fillStyle = YELLOW; ctx.font = "16px Arial"; ctx.fillText("TAKE KEY", kx+20, ky+45);
+            }
+        }
+    } else {
+        // Отрисовка Матча
+        let bg = cheats["DARK MODE"] ? "#0A0A0A" : GREEN;
+        if (cheats["BLOODY MOON"]) bg = "#640000";
+        if (cheats["DISCO MODE"]) bg = `rgb(${Math.random()*255},${Math.random()*255},${Math.random()*255})`;
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        if (world_destruction) {
+            ctx.fillStyle = BLACK;
+            for(let i=0; i<200; i++) {
+                ctx.beginPath(); ctx.arc(Math.random()*WIDTH, Math.random()*HEIGHT, Math.random()*8+2, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        let line_col = cheats["NEON GRID"] ? NEON_GREEN : WHITE;
+        ctx.strokeStyle = line_col; ctx.lineWidth = 5;
+        ctx.strokeRect(0, 0, WIDTH, HEIGHT);
+        ctx.beginPath(); ctx.moveTo(WIDTH/2, 0); ctx.lineTo(WIDTH/2, HEIGHT); ctx.stroke();
+        ctx.beginPath(); ctx.arc(WIDTH/2, HEIGHT/2, 70, 0, Math.PI*2); ctx.stroke();
+
+        let goal = getGoalRect();
+        ctx.strokeStyle = RED; ctx.strokeRect(0, goal.y, 45, goal.h);
+        for(let i=0; i<goal.h; i+=15) { ctx.beginPath(); ctx.moveTo(0, goal.y+i); ctx.lineTo(45, goal.y+i); ctx.lineWidth=1; ctx.stroke(); }
+        for(let i=0; i<45; i+=15) { ctx.beginPath(); ctx.moveTo(i, goal.y); ctx.lineTo(i, goal.y+goal.h); ctx.stroke(); }
+        
+        ctx.strokeStyle = BLUE; ctx.lineWidth=5; ctx.strokeRect(WIDTH-45, goal.y, 45, goal.h);
+        for(let i=0; i<goal.h; i+=15) { ctx.beginPath(); ctx.moveTo(WIDTH-45, goal.y+i); ctx.lineTo(WIDTH, goal.y+i); ctx.lineWidth=1; ctx.stroke(); }
+        for(let i=0; i<45; i+=15) { ctx.beginPath(); ctx.moveTo(WIDTH-45+i, goal.y); ctx.lineTo(WIDTH-45+i, goal.y+goal.h); ctx.stroke(); }
+
+        particles.forEach(p => p.draw(ctx));
+        bombs.forEach(b => b.draw(ctx));
+        balls.forEach(b => b.draw(ctx));
+        players.forEach(p => p.draw(ctx));
+
+        ctx.fillStyle = WHITE; ctx.font = "74px Arial"; ctx.textAlign = "center";
+        ctx.fillText(`${score[0]} - ${score[1]}`, WIDTH/2, 70);
+
+        if (match_time_max > 0) {
+            let mins = Math.floor(match_time / 3600);
+            let secs = Math.floor((match_time % 3600) / 60);
+            ctx.fillStyle = YELLOW; ctx.font = "36px Arial";
+            ctx.fillText(`${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`, WIDTH/2, 110);
+        }
+    }
+
+    // Восстанавливаем сдвиг землетрясения
+    ctx.restore();
+
+    // UI Оверлеи
+    if (secret_msg_timer > 0) {
+        secret_msg_timer--;
+        ctx.font = "36px Arial"; ctx.textAlign = "center";
+        let w = ctx.measureText(secret_msg).width;
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(WIDTH/2 - w/2 - 10, HEIGHT - 180, w + 20, 50);
+        ctx.fillStyle = YELLOW;
+        ctx.fillText(secret_msg, WIDTH/2, HEIGHT - 145);
+    }
+
+    if (show_inventory) {
+        let iw = 420, ih = 80, ix = WIDTH/2 - iw/2, iy = HEIGHT - 100;
+        ctx.fillStyle = "rgba(20,20,30,0.85)"; ctx.fillRect(ix, iy, iw, ih);
+        ctx.strokeStyle = GRAY; ctx.lineWidth = 2; ctx.strokeRect(ix, iy, iw, ih);
+        ctx.fillStyle = WHITE; ctx.font = "24px Arial"; ctx.textAlign = "left";
+        ctx.fillText("ИНВЕНТАРЬ", ix + 20, iy + 45);
+        
+        for (let i = 0; i < 5; i++) {
+            let sx = ix + 180 + i * 45, sy = iy + 20;
+            ctx.fillStyle = "#323232"; ctx.fillRect(sx, sy, 40, 40);
+            ctx.strokeStyle = GRAY; ctx.lineWidth = 1; ctx.strokeRect(sx, sy, 40, 40);
+            
+            if (i < inventory.length) {
+                let item = inventory[i];
+                if (item === "Кисть") {
+                    ctx.strokeStyle = "#8B4513"; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(sx+8, sy+32); ctx.lineTo(sx+22, sy+18); ctx.stroke();
+                    ctx.strokeStyle = "#C0C0C0"; ctx.lineWidth = 5;
+                    ctx.beginPath(); ctx.moveTo(sx+22, sy+18); ctx.lineTo(sx+26, sy+14); ctx.stroke();
+                    ctx.fillStyle = "#C89632";
+                    ctx.beginPath(); ctx.moveTo(sx+25, sy+15); ctx.lineTo(sx+33, sy+7); ctx.lineTo(sx+27, sy+5); ctx.fill();
+                } else if (item === "Запыл. Пульт") {
+                    ctx.fillStyle = "#505050"; ctx.fillRect(sx+10, sy+5, 20, 30);
+                    ctx.fillStyle = "#787878"; ctx.beginPath(); ctx.arc(sx+20, sy+15, 5, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = "#646464"; ctx.beginPath(); ctx.arc(sx+15, sy+25, 3, 0, Math.PI*2); ctx.fill();
+                } else if (item === "Пульт") {
+                    ctx.fillStyle = "#282828"; ctx.fillRect(sx+10, sy+5, 20, 30);
+                    ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(sx+20, sy+12, 4, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = NEON_GREEN; 
+                    ctx.beginPath(); ctx.arc(sx+16, sy+22, 2, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(sx+24, sy+22, 2, 0, Math.PI*2); ctx.fill();
+                } else if (item === "Фиол. Ключ") drawKey(ctx, sx, sy, PURPLE);
+                else if (item === "Золотой Ключ") drawKey(ctx, sx, sy, YELLOW);
+            }
+        }
+    }
+
+    // Ловушка читера (Вращающийся мяч)
+    if (cheat_quit_timer > 0) {
+        ctx.fillStyle = "rgba(0,0,0,0.85)"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        let bx = WIDTH/2, by = HEIGHT/2 - 50;
+        
+        ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(bx, by, 120, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = BLACK; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(bx, by, 120, 0, Math.PI*2); ctx.stroke();
+        
+        ctx.fillStyle = BLACK;
+        for (let i = 0; i < 3; i++) {
+            let patch_angle = (cheat_quit_timer * 0.05) + i * (Math.PI * 2 / 3);
+            let px = bx + Math.cos(patch_angle) * 60;
+            let py = by + Math.sin(patch_angle) * 60;
+            ctx.beginPath(); ctx.arc(px, py, 40, 0, Math.PI*2); ctx.fill();
+        }
+        
+        ctx.fillStyle = RED; ctx.font = "bold 74px Arial"; ctx.textAlign = "center";
+        ctx.fillText(cheat_quit_message, WIDTH/2, HEIGHT/2 + 100);
+        ctx.font = "bold 36px Arial";
+        ctx.fillText(cheat_quit_submessage, WIDTH/2, HEIGHT/2 + 145);
+        ctx.fillStyle = WHITE;
+        ctx.fillText(`ИГРА ЗАКРОЕТСЯ ЧЕРЕЗ: ${Math.floor(cheat_quit_timer / 60)}`, WIDTH/2, HEIGHT/2 + 190);
+    }
+}
+
+// Отрисовка радара бота
+function drawRadar() {
+    const radar = document.getElementById('radarCanvas');
+    const rctx = radar.getContext('2d');
+    rctx.clearRect(0, 0, 400, 240);
+    
+    let sx = 400 / WIDTH, sy = 240 / HEIGHT;
+    rctx.strokeStyle = NEON_GREEN; rctx.lineWidth = 1;
+    rctx.beginPath(); rctx.moveTo(200, 0); rctx.lineTo(200, 240); rctx.stroke();
+    rctx.beginPath(); rctx.arc(200, 120, 70*sx, 0, Math.PI*2); rctx.stroke();
+    
+    players.forEach(p => {
+        let px = p.x * sx, py = p.y * sy;
+        rctx.fillStyle = (p === activeBot) ? NEON_GREEN : (p.team === 0 ? '#C80000' : '#0000C8');
+        rctx.beginPath(); rctx.arc(px, py, 4, 0, Math.PI*2); rctx.fill();
+    });
+}
+
+function gameLoop() {
+    update();
+    draw();
+    if (!document.getElementById('bot-cmd-layer').classList.contains('hidden') && activeBot) drawRadar();
+    requestAnimationFrame(gameLoop);
+}
+
+// Инициализация
+resetGame();
+gameLoop();
+
+</script>
+</body>
+</html>
